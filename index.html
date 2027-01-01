@@ -1,0 +1,201 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>BLOCK MASTER</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#101526;color:white;
+ font-family:-apple-system,BlinkMacSystemFont,Arial,sans-serif;
+ min-height:100vh;display:flex;justify-content:center;
+}
+.game{width:100%;max-width:480px;padding:22px 16px;text-align:center}
+h1{font-size:34px;letter-spacing:2px;margin:12px 0 5px;font-weight:900}
+h1 span{color:#65d9ff}
+.sub{color:#8995b0;font-size:13px}
+.stats{display:flex;gap:12px;margin:24px 0 18px}
+.stat{flex:1;background:#1c2740;border:1px solid #2b3856;border-radius:15px;padding:12px}
+.stat small{display:block;color:#96a4c0;font-size:11px;margin-bottom:5px}
+.stat strong{font-size:23px}
+.board{
+ display:grid;grid-template-columns:repeat(8,1fr);gap:5px;
+ width:100%;aspect-ratio:1;background:#1a2440;
+ padding:7px;border-radius:16px;border:1px solid #34415e;
+}
+.cell{background:#27334f;border-radius:5px;aspect-ratio:1}
+.cell.filled{background:var(--c);box-shadow:inset 0 -3px 0 #0002,0 2px 7px #0003}
+.pieces{display:flex;justify-content:space-around;align-items:center;margin:23px 0 12px;min-height:100px}
+.piece{display:grid;grid-template-columns:repeat(4,22px);grid-template-rows:repeat(4,22px);gap:3px;padding:8px;border-radius:12px;background:#1b2640;touch-action:manipulation}
+.piece span{border-radius:4px}
+.piece span.on{background:var(--c);box-shadow:inset 0 -2px 0 #0002}
+.piece.selected{outline:2px solid white;transform:scale(1.05)}
+.hint{color:#8592ae;font-size:12px;margin-bottom:12px}
+button{border:0;color:white;font-size:15px;font-weight:700;border-radius:13px;padding:13px 20px;background:#344564}
+button:active{transform:scale(.97)}
+.bottom{display:flex;justify-content:center;gap:10px;margin-top:14px}
+.primary{background:linear-gradient(135deg,#27b9ed,#5867ff)}
+.overlay{display:none;position:fixed;inset:0;background:#080d1cdd;align-items:center;justify-content:center;padding:25px;z-index:5}
+.modal{background:#202c48;border:1px solid #405173;border-radius:22px;padding:28px;width:100%;max-width:330px}
+.modal h2{font-size:27px;margin:0 0 8px}
+.modal p{color:#aab6ce}
+</style>
+</head>
+<body>
+<div class="game">
+ <h1>BLOCK <span>MASTER</span></h1>
+ <div class="sub">СОБЕРИ. ОЧИСТИ. ПОБЕДИ.</div>
+
+ <div class="stats">
+  <div class="stat"><small>СЧЁТ</small><strong id="score">0</strong></div>
+  <div class="stat"><small>РЕКОРД</small><strong id="best">0</strong></div>
+ </div>
+
+ <div class="board" id="board"></div>
+ <div class="hint">Выбери фигуру, затем нажми на поле</div>
+ <div class="pieces" id="pieces"></div>
+
+ <div class="bottom">
+  <button id="soundBtn" onclick="toggleSound()">🔊 Звук</button>
+  <button class="primary" onclick="restart()">↻ Новая игра</button>
+ </div>
+</div>
+
+<div class="overlay" id="overlay">
+ <div class="modal">
+  <h2>Игра окончена</h2>
+  <p>Твой счёт: <b id="finalScore">0</b></p>
+  <button class="primary" onclick="restart()">Играть снова</button>
+ </div>
+</div>
+
+<script>
+const N=8;
+const COLORS=["#36c5f0","#9275ff","#ffb84d","#ff648b","#5be0a2","#f16ed0"];
+const SHAPES=[
+ [[0,0]],[[0,0],[0,1]],[[0,0],[1,0]],
+ [[0,0],[0,1],[0,2]],[[0,0],[1,0],[2,0]],
+ [[0,0],[0,1],[1,0],[1,1]],
+ [[0,0],[0,1],[0,2],[1,0]],
+ [[0,0],[1,0],[2,0],[2,1]],
+ [[0,0],[0,1],[0,2],[0,3]],
+ [[0,0],[1,0],[2,0],[3,0]],
+ [[0,0],[0,1],[0,2],[1,1]],
+ [[0,1],[1,0],[1,1],[1,2]],
+ [[0,0],[1,0],[1,1],[2,1]],
+ [[0,1],[1,0],[1,1],[2,0]],
+ [[0,0],[0,1],[0,2],[1,0],[1,1],[1,2]]
+];
+let grid,score=0,best=Number(localStorage.getItem("bmBest")||0);
+let pieces=[],selected=-1,soundOn=true,audio;
+const board=document.getElementById("board");
+const pieceBox=document.getElementById("pieces");
+document.getElementById("best").textContent=best;
+
+function tone(freq,duration=.09,type="sine",volume=.07,delay=0){
+ if(!soundOn)return;
+ try{
+  audio=audio||new(window.AudioContext||window.webkitAudioContext)();
+  if(audio.state==="suspended")audio.resume();
+  let o=audio.createOscillator(),g=audio.createGain();
+  o.type=type;o.frequency.value=freq;
+  g.gain.setValueAtTime(volume,audio.currentTime+delay);
+  g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+delay+duration);
+  o.connect(g);g.connect(audio.destination);
+  o.start(audio.currentTime+delay);o.stop(audio.currentTime+delay+duration);
+ }catch(e){}
+}
+function play(name){
+ if(name==="select")tone(480,.06);
+ if(name==="place"){tone(300,.08,"sine",.08);tone(440,.07,"sine",.05,.04)}
+ if(name==="clear"){tone(520,.12,"sine",.08);tone(680,.16,"sine",.07,.09);tone(850,.2,"sine",.06,.18)}
+ if(name==="error")tone(140,.12,"triangle",.06);
+ if(name==="over"){tone(300,.2,"triangle",.07);tone(210,.3,"triangle",.06,.18)}
+}
+function newGrid(){return Array.from({length:N},()=>Array(N).fill(null))}
+function render(){
+ board.innerHTML="";
+ for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+  let el=document.createElement("div");
+  el.className="cell"+(grid[r][c]?" filled":"");
+  if(grid[r][c])el.style.setProperty("--c",grid[r][c]);
+  el.onclick=()=>place(r,c);
+  board.appendChild(el);
+ }
+ document.getElementById("score").textContent=score;
+ document.getElementById("best").textContent=best;
+ renderPieces();
+}
+function randomPiece(){
+ return {shape:SHAPES[Math.floor(Math.random()*SHAPES.length)],color:COLORS[Math.floor(Math.random()*COLORS.length)]};
+}
+function renderPieces(){
+ pieceBox.innerHTML="";
+ pieces.forEach((p,i)=>{
+  let el=document.createElement("div");
+  el.className="piece"+(selected===i?" selected":"");
+  el.style.setProperty("--c",p.color);
+  for(let r=0;r<4;r++)for(let c=0;c<4;c++){
+   let s=document.createElement("span");
+   if(p.shape.some(([y,x])=>y===r&&x===c))s.className="on";
+   el.appendChild(s);
+  }
+  el.onclick=()=>{selected=i;play("select");renderPieces()};
+  pieceBox.appendChild(el);
+ });
+}
+function canPlace(shape,r,c){
+ return shape.every(([y,x])=>r+y<N&&c+x<N&&!grid[r+y][c+x]);
+}
+function place(r,c){
+ if(selected<0||!pieces[selected])return;
+ let p=pieces[selected];
+ if(!canPlace(p.shape,r,c)){play("error");return}
+ p.shape.forEach(([y,x])=>grid[r+y][c+x]=p.color);
+ score+=p.shape.length;
+ play("place");
+ pieces[selected]=null;selected=-1;
+ let rows=[],cols=[];
+ for(let y=0;y<N;y++)if(grid[y].every(Boolean))rows.push(y);
+ for(let x=0;x<N;x++)if(grid.every(row=>row[x]))cols.push(x);
+ if(rows.length||cols.length){
+  rows.forEach(y=>grid[y].fill(null));
+  cols.forEach(x=>grid.forEach(row=>row[x]=null));
+  let count=rows.length+cols.length;
+  score+=count*N*2;
+  play("clear");
+ }
+ if(score>best){best=score;localStorage.setItem("bmBest",best)}
+ if(pieces.every(x=>!x))pieces=[randomPiece(),randomPiece(),randomPiece()];
+ render();
+ if(!hasMoves())gameOver();
+}
+function hasMoves(){
+ return pieces.some(p=>p&&p.shape.some(([y,x])=>
+  Array.from({length:N-y},(_,r)=>r).some(r=>
+   Array.from({length:N-x},(_,c)=>c).some(c=>canPlace(p.shape,r,c))
+  )
+ ));
+}
+function gameOver(){
+ play("over");
+ document.getElementById("finalScore").textContent=score;
+ document.getElementById("overlay").style.display="flex";
+}
+function restart(){
+ grid=newGrid();score=0;selected=-1;
+ pieces=[randomPiece(),randomPiece(),randomPiece()];
+ document.getElementById("overlay").style.display="none";
+ render();
+}
+function toggleSound(){
+ soundOn=!soundOn;
+ document.getElementById("soundBtn").textContent=soundOn?"🔊 Звук":"🔇 Без звука";
+ if(soundOn)play("select");
+}
+restart();
+</script>
+</body>
+</html>
