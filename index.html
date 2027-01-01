@@ -106,50 +106,101 @@ const $=id=>document.getElementById(id);
 let grid,pieces=[],score=0;
 let best=Number(localStorage.getItem('block_master_best')||0);
 let drag=null,ghost=null,soundOn=true,audio=null;
+let musicTimer=null,musicStep=0;
 
-function sfx(f=500,d=.12,type='sine'){
+function getAudio(){
+ if(!audio){
+  const AudioContext=window.AudioContext||window.webkitAudioContext;
+  if(!AudioContext)return null;
+  audio=new AudioContext();
+ }
+ if(audio.state==='suspended')audio.resume();
+ return audio;
+}
+
+function tone(frequency,duration=.25,volume=.035,type='sine',delay=0){
  if(!soundOn)return;
  try{
-  audio=audio||new(window.AudioContext||window.webkitAudioContext)();
-  if(audio.state==='suspended')audio.resume();
-  const t=audio.currentTime;
-  const o=audio.createOscillator();
-  const g=audio.createGain();
-  o.type=type;
-  o.frequency.setValueAtTime(f,t);
-  o.frequency.exponentialRampToValueAtTime(Math.max(80,f*.65),t+d);
-  g.gain.setValueAtTime(.0001,t);
-  g.gain.exponentialRampToValueAtTime(.065,t+.012);
-  g.gain.exponentialRampToValueAtTime(.0001,t+d);
-  o.connect(g);
-  g.connect(audio.destination);
-  o.start(t);
-  o.stop(t+d+.02);
+  const ctx=getAudio();
+  if(!ctx)return;
+  const t=ctx.currentTime+delay;
+  const osc=ctx.createOscillator();
+  const gain=ctx.createGain();
+  osc.type=type;
+  osc.frequency.setValueAtTime(frequency,t);
+  gain.gain.setValueAtTime(.0001,t);
+  gain.gain.exponentialRampToValueAtTime(volume,t+.025);
+  gain.gain.exponentialRampToValueAtTime(.0001,t+duration);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(t);
+  osc.stop(t+duration+.04);
  }catch(e){}
 }
+
+function sfx(f=500,d=.12,type='sine'){
+ tone(f,d,.055,type);
+}
+
+function startMusic(){
+ if(!soundOn||musicTimer)return;
+ try{getAudio();}catch(e){return}
+ const melody=[523.25,659.25,783.99,659.25,587.33,698.46,880,698.46,523.25,659.25,783.99,1046.5,880,783.99,659.25,587.33];
+ const bass=[130.81,130.81,174.61,174.61,146.83,146.83,196,196];
+ musicStep=0;
+ musicTimer=setInterval(()=>{
+  if(!soundOn)return;
+  const note=melody[musicStep%melody.length];
+  const low=bass[Math.floor(musicStep/2)%bass.length];
+  tone(note,.42,.012,'sine');
+  if(musicStep%2===0)tone(low,.65,.018,'triangle');
+  musicStep++;
+ },420);
+}
+
+function stopMusic(){
+ if(musicTimer){
+  clearInterval(musicTimer);
+  musicTimer=null;
+ }
+}
+
 function pickupSound(){
- sfx(520,.09,'sine');
- setTimeout(()=>sfx(760,.08,'sine'),35);
+ tone(520,.09,.045,'sine');
+ tone(760,.1,.035,'sine',.045);
 }
+
 function placeSound(){
- sfx(330,.11,'triangle');
- setTimeout(()=>sfx(520,.1,'sine'),45);
+ tone(330,.12,.065,'triangle');
+ tone(520,.13,.035,'sine',.055);
 }
+
 function clearSound(){
- sfx(620,.16,'sine');
- setTimeout(()=>sfx(820,.18,'sine'),65);
- setTimeout(()=>sfx(1040,.2,'sine'),125);
+ tone(620,.2,.045,'sine');
+ tone(820,.22,.045,'sine',.08);
+ tone(1040,.28,.04,'sine',.16);
 }
+
 function comboSound(){
- sfx(440,.18,'triangle');
- setTimeout(()=>sfx(660,.18,'triangle'),90);
- setTimeout(()=>sfx(880,.25,'sine'),180);
+ tone(440,.22,.05,'triangle');
+ tone(660,.22,.045,'triangle',.1);
+ tone(880,.3,.05,'sine',.2);
+ tone(1174.66,.35,.035,'sine',.3);
 }
+
+function recordSound(){
+ tone(523.25,.25,.05,'sine');
+ tone(659.25,.25,.05,'sine',.13);
+ tone(783.99,.3,.05,'sine',.26);
+ tone(1046.5,.55,.06,'sine',.4);
+}
+
 function fresh(){
  let cells=shapes[Math.floor(Math.random()*shapes.length)];
  let p=palette[Math.floor(Math.random()*palette.length)];
  return{cells:cells.map(x=>[...x]),color:p[1],light:p[0],dark:p[2]};
 }
+
 function init(){
  grid=Array.from({length:N},()=>Array(N).fill(null));
  score=0;
@@ -158,10 +209,12 @@ function init(){
  render();
  stats();
 }
+
 function stats(){
  $('score').textContent=score;
  $('best').textContent=best;
 }
+
 function render(){
  boardEl.innerHTML='';
  for(let r=0;r<N;r++){
@@ -177,11 +230,13 @@ function render(){
  }
  renderTray();
 }
+
 function setColor(el,p){
  el.style.setProperty('--block',p.color);
  el.style.setProperty('--light',p.light);
  el.style.setProperty('--dark',p.dark);
 }
+
 function renderTray(){
  trayEl.innerHTML='';
  pieces.forEach((p,i)=>{
@@ -204,11 +259,13 @@ function renderTray(){
   trayEl.appendChild(slot);
  });
 }
+
 function canPlace(p,row,col){
  return p.cells.every(([r,c])=>
   row+r>=0&&col+c>=0&&row+r<N&&col+c<N&&!grid[row+r][col+c]
  );
 }
+
 function boardPosition(x,y){
  let rect=boardEl.getBoundingClientRect();
  let style=getComputedStyle(boardEl);
@@ -220,9 +277,11 @@ function boardPosition(x,y){
   col:Math.floor((x-rect.left-pad)/(cell+gap))
  };
 }
+
 function startDrag(e,i,slot){
  if(!pieces[i])return;
  e.preventDefault();
+ getAudio();
 
  const p=pieces[i];
  const pg=slot.querySelector('.piece-grid');
@@ -267,9 +326,11 @@ function startDrag(e,i,slot){
  window.addEventListener('pointerup',endDrag,{once:true});
  window.addEventListener('pointercancel',cancelDrag,{once:true});
 }
+
 function clearPreview(){
  boardEl.querySelectorAll('.preview,.bad').forEach(x=>x.classList.remove('preview','bad'));
 }
+
 function moveDrag(e){
  if(!drag)return;
  e.preventDefault();
@@ -303,6 +364,7 @@ function moveDrag(e){
   });
  }
 }
+
 function endDrag(){
  if(!drag)return;
  const p=pieces[drag.i];
@@ -319,9 +381,16 @@ function endDrag(){
 
   if(pieces.every(x=>!x))pieces=[fresh(),fresh(),fresh()];
 
+  let newRecord=false;
   if(score>best){
    best=score;
    localStorage.setItem('block_master_best',best);
+   newRecord=true;
+  }
+
+  if(newRecord){
+   setTimeout(recordSound,350);
+   toast('🏆 НОВЫЙ РЕКОРД!');
   }
 
   $('hint').innerHTML='<span class="hand">✨</span><span>Отлично! Продолжай!</span>';
@@ -342,10 +411,12 @@ function endDrag(){
 
  if(!hasMoves())setTimeout(()=>toast('Нет ходов · Новая игра'),200);
 }
+
 function cancelDrag(){
  cleanup();
  renderTray();
 }
+
 function cleanup(){
  if(ghost)ghost.remove();
  ghost=null;
@@ -355,6 +426,7 @@ function cleanup(){
  window.removeEventListener('pointerup',endDrag);
  window.removeEventListener('pointercancel',cancelDrag);
 }
+
 function clearLines(){
  let rr=[],cc=[];
  for(let r=0;r<N;r++)if(grid[r].every(Boolean))rr.push(r);
@@ -373,6 +445,7 @@ function clearLines(){
   $('hint').innerHTML='<span class="hand">💥</span><span>КОМБО! Линия очищена!</span>';
  }
 }
+
 function hasMoves(){
  return pieces.some(p=>{
   if(!p)return false;
@@ -384,21 +457,57 @@ function hasMoves(){
   return false;
  });
 }
+
 function toast(t){
  $('toast').textContent=t;
  $('toast').classList.add('show');
  setTimeout(()=>$('toast').classList.remove('show'),1700);
 }
+
 $('restart').onclick=()=>{
+ getAudio();
  init();
  sfx(430,.08);
 };
+
 $('sound').onclick=()=>{
  soundOn=!soundOn;
  $('sound').textContent=soundOn?'◖))':'×';
- if(soundOn)sfx(520,.08);
+ $('sound').setAttribute('aria-label',soundOn?'Выключить звук':'Включить звук');
+
+ if(soundOn){
+  getAudio();
+  startMusic();
+  sfx(520,.08);
+ }else{
+  stopMusic();
+ }
 };
-$('stats').onclick=()=>toast('Рекорд: '+best+' очков');
+
+$('stats').onclick=()=>{
+ getAudio();
+ sfx(600,.07);
+ toast('Рекорд: '+best+' очков');
+};
+
+// На iPhone звук разрешается после первого действия пользователя.
+document.addEventListener('pointerdown',()=>{
+ if(soundOn){
+  try{
+   getAudio();
+   startMusic();
+  }catch(e){}
+ }
+},{once:true});
+
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){
+  stopMusic();
+ }else if(soundOn&&audio){
+  startMusic();
+ }
+});
+
 init();
 </script>
 </body>
