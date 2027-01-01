@@ -59,41 +59,11 @@ button{color:white;border:0;font:inherit;font-weight:900;cursor:pointer}
 .drag-ghost{position:fixed;z-index:99;pointer-events:none;display:grid;filter:drop-shadow(0 12px 15px #000b);opacity:.97}
 .toast{position:fixed;top:calc(env(safe-area-inset-top) + 65px);left:50%;transform:translate(-50%,-8px);background:#20156d;border:1px solid #a88aff;border-radius:25px;padding:10px 17px;font-size:13px;font-weight:800;opacity:0;transition:.2s;pointer-events:none;z-index:120;white-space:nowrap;box-shadow:0 0 20px #773cff}
 .toast.show{opacity:1;transform:translate(-50%,0)}
-
-/* Эффект разрушения */
-.burst{
-position:fixed;
-z-index:150;
-width:0;height:0;
-pointer-events:none;
-}
-.burst i{
-position:absolute;
-left:0;top:0;
-width:7px;height:7px;
-border-radius:2px;
-background:var(--particle);
-box-shadow:0 0 9px var(--particle),0 0 17px var(--particle);
-animation:particleFly .55s cubic-bezier(.15,.7,.25,1) forwards;
-}
-.burst:before{
-content:"";
-position:absolute;
-width:35px;height:35px;
-left:-17px;top:-17px;
-border-radius:50%;
-background:radial-gradient(circle,#fff 0%,var(--particle) 20%,transparent 70%);
-animation:flashPop .35s ease-out forwards;
-}
-@keyframes particleFly{
-0%{transform:translate(0,0) scale(1.3) rotate(0);opacity:1}
-70%{opacity:1}
-100%{transform:translate(var(--dx),var(--dy)) scale(.1) rotate(180deg);opacity:0}
-}
-@keyframes flashPop{
-0%{transform:scale(.2);opacity:1}
-100%{transform:scale(2.5);opacity:0}
-}
+.burst{position:fixed;z-index:150;width:0;height:0;pointer-events:none}
+.burst i{position:absolute;left:0;top:0;width:7px;height:7px;border-radius:2px;background:var(--particle);box-shadow:0 0 9px var(--particle),0 0 17px var(--particle);animation:particleFly .55s cubic-bezier(.15,.7,.25,1) forwards}
+.burst:before{content:"";position:absolute;width:35px;height:35px;left:-17px;top:-17px;border-radius:50%;background:radial-gradient(circle,#fff 0%,var(--particle) 20%,transparent 70%);animation:flashPop .35s ease-out forwards}
+@keyframes particleFly{0%{transform:translate(0,0) scale(1.3) rotate(0);opacity:1}70%{opacity:1}100%{transform:translate(var(--dx),var(--dy)) scale(.1) rotate(180deg);opacity:0}}
+@keyframes flashPop{0%{transform:scale(.2);opacity:1}100%{transform:scale(2.5);opacity:0}}
 @media(max-width:370px){.app{padding-left:11px;padding-right:11px}.slot{height:100px}.piece-grid{grid-template-columns:repeat(4,17px);grid-template-rows:repeat(4,17px);gap:4px}.stat-value{font-size:26px}.stat-icon{font-size:25px}.new{font-size:16px}}
 </style>
 </head>
@@ -181,21 +151,46 @@ function sfx(f=500,d=.12,type='sine'){
  tone(f,d,.055,type);
 }
 
-/* ФОНОВАЯ МУЗЫКА — ОСТАВЛЕНА БЕЗ ИЗМЕНЕНИЙ */
+/* НОВАЯ ФОНОВАЯ МУЗЫКА */
 function startMusic(){
  if(!soundOn||musicTimer)return;
- try{getAudio();}catch(e){return}
- const melody=[523.25,659.25,783.99,659.25,587.33,698.46,880,698.46,523.25,659.25,783.99,1046.5,880,783.99,659.25,587.33];
- const bass=[130.81,130.81,174.61,174.61,146.83,146.83,196,196];
+
+ try{
+  getAudio();
+ }catch(e){
+  return;
+ }
+
+ const melody=[
+  659.25,783.99,880,783.99,
+  659.25,587.33,659.25,783.99,
+  987.77,880,783.99,659.25,
+  587.33,659.25,783.99,880,
+  783.99,659.25,523.25,587.33,
+  659.25,783.99,880,987.77
+ ];
+
+ const bass=[
+  130.81,164.81,196,164.81,
+  146.83,174.61,220,174.61
+ ];
+
  musicStep=0;
+
  musicTimer=setInterval(()=>{
   if(!soundOn)return;
+
   const note=melody[musicStep%melody.length];
-  const low=bass[Math.floor(musicStep/2)%bass.length];
-  tone(note,.42,.012,'sine');
-  if(musicStep%2===0)tone(low,.65,.018,'triangle');
+  const low=bass[Math.floor(musicStep/3)%bass.length];
+
+  tone(note,.32,.009,'sine');
+
+  if(musicStep%3===0){
+   tone(low,.55,.012,'triangle');
+  }
+
   musicStep++;
- },420);
+ },350);
 }
 
 function stopMusic(){
@@ -215,7 +210,6 @@ function placeSound(){
  tone(520,.13,.035,'sine',.055);
 }
 
-/* Новый кристальный звук разрушения */
 function clearSound(){
  tone(190,.11,.055,'sawtooth');
  tone(420,.10,.045,'square',.025);
@@ -239,7 +233,6 @@ function recordSound(){
  tone(1046.5,.55,.06,'sine',.4);
 }
 
-/* Частицы разрушения */
 function burstCell(el,p){
  if(!el||!p)return;
  const rect=el.getBoundingClientRect();
@@ -502,7 +495,6 @@ function clearLines(){
  for(let c=0;c<N;c++)if(grid.every(row=>row[c]))cc.push(c);
 
  if(rr.length||cc.length){
-  /* Собираем все клетки линий без повторов */
   const cleared=new Set();
 
   rr.forEach(r=>{
@@ -513,7 +505,6 @@ function clearLines(){
    for(let r=0;r<N;r++)cleared.add(r*N+c);
   });
 
-  /* Запускаем эффекты до очистки поля */
   cleared.forEach(index=>{
    const r=Math.floor(index/N);
    const c=index%N;
@@ -580,7 +571,6 @@ $('stats').onclick=()=>{
  toast('Рекорд: '+best+' очков');
 };
 
-// На iPhone звук разрешается после первого действия пользователя.
 document.addEventListener('pointerdown',()=>{
  if(soundOn){
   try{
